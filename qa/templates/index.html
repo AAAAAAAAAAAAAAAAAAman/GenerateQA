@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>上传文件夹中的 DOCX 文件</title>
+       <style>
+        /* 页面整体风格 */
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(to right, #eef2f3, #ffffff);
+            color: #333;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 60px auto;
+            background: white;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+            border-radius: 16px;
+            padding: 40px 50px;
+        }
+
+        h1 {
+            color: #2b4eff;
+            font-size: 26px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h1::before {
+            content: "🤖";
+            font-size: 28px;
+        }
+
+        .upload-box {
+            border: 2px dashed #7a7a7a;
+            padding: 40px;
+            text-align: center;
+            margin: 25px 0;
+            border-radius: 12px;
+            background: #fafafa;
+            transition: all 0.2s ease;
+        }
+
+        .upload-box:hover {
+            background: #f3f6ff;
+            border-color: #2b4eff;
+        }
+
+        input[type="file"] {
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: #2b4eff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 25px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+
+        button:hover {
+            background-color: #1c38e0;
+        }
+
+        /* 日志输出区 */
+        #log-box {
+            background: #0d1117;
+            color: #00ff91;
+            padding: 15px;
+            font-size:15px;
+            margin-top: 30px;
+            border-radius: 10px;
+            height: 350px;
+            overflow-y: auto;
+            font-family: monospace;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.3);
+            line-height: 1.5;
+        }
+
+        /* 下载按钮样式 */
+        .download-btn {
+            display: inline-block;
+            margin-top: 25px;
+            background-color: #16a34a;
+        }
+
+        .download-btn:hover {
+            background-color: #118c3b;
+        }
+
+        /* 消息日志 */
+        .message-box {
+            margin-top: 25px;
+            background: #f5f8ff;
+            border-left: 4px solid #2b4eff;
+            padding: 15px 20px;
+            border-radius: 8px;
+        }
+
+        .message-box h3 {
+            margin: 0 0 10px;
+            color: #2b4eff;
+        }
+
+        p {
+            margin: 6px 0;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>智能 QA 生成平台</h1>
+<!-- 欢迎语 -->
+<div class="welcome-msg">
+    你好，<strong>{{ username }}</strong>！
+    <a href="{% url 'logout' %}" style="font-size: 0.9em; color: #999;">登出</a>
+</div>
+<!-- 上传表单 -->
+    <form id="uploadForm" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="upload-box">
+            <p>请选择一个包含 <b>.pdf, .docx</b> 文件的文件夹</p>
+            <input
+                type="file"
+                id="docxFiles"
+                name="files"
+                webkitdirectory
+                multiple
+                required
+                accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            />
+        </div>
+        <button type="button" onclick="startUpload()">📤 上传并解析</button>
+
+    </form>
+    <!-- 实时日志 -->
+    <div id="log-box">
+        <b>处理进度：</b><br>
+    </div>
+
+    <!-- 下载 Excel -->
+    <form method="get" action="{% url 'download_excel' %}">
+        <button type="submit" class="download-btn">⬇️ 下载当前账号所有 QA 对 （等待全部文件处理完成之后再点击）</button>
+    </form>
+</div>
+
+<script>
+
+function startUpload() {
+    const form = document.getElementById('uploadForm');
+    const formData = new FormData(form);
+    const logBox = document.getElementById('log-box');
+    logBox.innerHTML = "<b>处理进度：</b><br>";
+
+    let allLogs = "";
+
+    fetch("{% url 'stream_upload' %}", {
+        method: "POST",
+        body: formData,
+        headers: {"X-CSRFToken": "{{ csrf_token }}"},
+    })
+    .then(response => {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+
+        function read() {
+            reader.read().then(({ done, value }) => {
+                if (done) {
+                    // ✅ 只保存日志（可选），不再刷新
+                    // fetch("{% url 'upload_docx_folder' %}", { ... })
+
+                    // ✅ 添加完成提示，但不清空日志
+                    logBox.innerHTML += "<b style='color: green;'>✅ 所有文件处理完成！现在可以点击下方按钮下载 Excel。</b><br>";
+                    logBox.scrollTop = logBox.scrollHeight;
+
+                    // ✅ 可选：启用下载按钮（如果之前禁用了）
+                    // document.querySelector('.download-btn').disabled = false;
+
+                    return;
+                }
+
+                const text = decoder.decode(value);
+                text.split("\n\n").forEach(line => {
+                    if (line.startsWith("data:")) {
+                        const msg = line.replace("data:", "").trim();
+                        allLogs += msg + "\n";
+                        logBox.innerHTML += msg + "<br>";
+                        logBox.scrollTop = logBox.scrollHeight;
+                    }
+                });
+
+                read();
+            });
+        }
+        read();
+    })
+    .catch(err => {
+        logBox.innerHTML += `<div style="color: red;">❌ 上传出错: ${err.message}</div>`;
+    });
+}
+</script>
+
+
+
+</body>
+</html>
