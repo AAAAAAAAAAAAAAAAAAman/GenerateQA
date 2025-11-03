@@ -8,7 +8,6 @@
 5. 在根目录下打开cmd界面，输入指令“python manage.py runserver”
 6. 打开浏览器，进入http://127.0.0.1:8000/
 
-
 ## 截图
 登录
 ![image](img/1.png)
